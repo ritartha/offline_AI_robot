@@ -1,8 +1,16 @@
 1. Voice updated, ✅
-2. Let user either connect to existing wifi or let PI make a new network. in display it should show the network name and password, PC will connect to it, once connected, both display and GUI will show connected status
-3. Update GUI (Custom tkinter) + Chat window also in GUI 
+2. Let user either connect to existing wifi or let PI make a new network. in display it should show the network name and password, PC will connect to it, once connected, both display and GUI will show connected status ✅
+3. Update GUI (Custom tkinter) + Chat window also in GUI ✅
 4. Add sensors and smart home control tricks.
 
 	1. Individual sensor data retrieve and show in GUI as well as display (Toggle)
 	2. Let Pi Access and tell the readings and display (EYES --> DISPLAY VALUES FOR FEW SECONDS --> EYES)
 	3. Each values affecting Pi's emotions (example : Shake--> Dizzy)
+
+
+5. Work on the MPU sensor and home automation
+6. Make a ReadMe, add gitignore file and upload in Repository.
+7. Make videos, photos, Block diagram and update the codes in Google docs.
+8. After adding MPU sensor, add the project in Portfolio by making a nice video 
+
+--- and in future upgrade and integrate other sensors. 37 sensor at Home
