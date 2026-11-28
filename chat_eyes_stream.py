@@ -21,6 +21,11 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 import roboeyes_emotions as rb          
 
+try:
+    from mpu_receiver import MPUReceiver
+except ImportError:
+    MPUReceiver = None
+
 # ======================= SPEECH: imports (added) ==============================
 # Extra packages for reading replies aloud (the web chat works without them):
 #   pip install numpy sounddevice piper-tts
@@ -54,7 +59,7 @@ SPEAKER_DEVICE = None                    # None = default speaker, or an index f
 SPEECH_LENGTH_SCALE = 1.0                # speaking speed (Piper): 1.0 = normal, 1.2 = a bit slower, 1.5 = slow, 0.9 = faster. Pitch stays the same
 SPEAK_MIN_CHARS = 15                     # sentences shorter than this are joined with the next one (avoids choppy speech, e.g. "Mr." / "Oh!")
 ROBOT_VOICE = True                       # False = play Piper's normal voice untouched
-ROBOT_PITCH = 1.0                        # >1 = higher + faster (small robot), 1.0 = unchanged, <1 = big deep robot
+ROBOT_PITCH = 1.35                        # >1 = higher + faster (small robot), 1.0 = unchanged, <1 = big deep robot
 ROBOT_RING_HZ = 140                      # ring-modulator pitch: 30-60 = growly, 70-150 = classic metallic robot
 ROBOT_RING_MIX = 0                       # 0 = no ring-mod ... 1 = fully metallic (too high gets hard to understand)
 ROBOT_CRUSH_BITS = 16                    # bit-crusher depth: 16 = off, 8 = retro, 5-6 = very crunchy
@@ -68,8 +73,8 @@ MOODS = ['neutral', 'smile', 'laugh', 'sad', 'angry', 'tired', 'surprised', 'sca
          'evil', 'shy', 'bliss', 'music', 'eyeroll', 'meh', 'cry',
          'dizzy', 'rage', 'alert', 'sleep']
 
-SYSTEM = ('You are Mr. Pi, a small friendly robot with a tiny OLED face.You are like a tiny comedian who sometimes gets very very Angry'
-          'You are Fun-loving and Jolly,Witty and Charming,A Bit Mischievous and Naughty, playful and brief. Answer in one,two or three short sentences. '
+SYSTEM = ('You are Mr. Pi, a small friendly robot with a tiny OLED face.You have ADHD and gets angry or nervous quickly'
+          'You are Fun-loving and Jolly,Witty and Charming,A Bit Mischievous and Naughty, playful and brief. Answer in one,two or three short sentences.'
           'ALWAYS start your reply with your mood in square brackets, then your answer. '
           'Example: [smile] Hello there, nice to see you! '
           'The mood must be one of: ' + ', '.join(MOODS) + '.')
@@ -639,6 +644,12 @@ def main():
 
     start_server()
     start_speech()                       # NEW: read replies aloud (see SPEECH section)
+
+    # ---- MPU-6050: shake the robot -> dizzy eyes ----
+    if MPUReceiver is not None:
+        _mpu = MPUReceiver(on_shake=lambda: eye_q.put(('dizzy', 4)))
+        _mpu.start()
+
     revert_at = None
 
     running = True

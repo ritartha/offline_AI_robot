@@ -1,0 +1,7 @@
+{
+  "host": "pi-eyes.local",
+  "flip": false,
+  "threshold": 41,
+  "fps": 36,
+  "auto_connect": true
+}

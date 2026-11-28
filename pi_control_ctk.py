@@ -21,6 +21,7 @@ import json
 import os
 import queue
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -207,6 +208,10 @@ class ControlCenter:
         self.log("Welcome! Choose the COM port of your ESP32 and press Connect.", "sys")
         self.goto("setup")
 
+        # Auto-detect: if we have a saved board IP, probe it over WiFi
+        if self.board_ip:
+            self.root.after(300, self._probe_board)
+
     def _robo_image(self, size):
         """The Mr. Pi logo (robo.png) as a CTkImage, or None if the file / Pillow is missing."""
         if Image is None or not os.path.isfile(ROBO_IMAGE):
@@ -287,7 +292,11 @@ class ControlCenter:
 
     def _refresh_stats(self):
         port = self._port_name()
-        board = {"disconnected": "Not connected", "waiting": "Waiting…"}.get(self.state, port or "Connected")
+        wifi_only = getattr(self, "_wifi_only", False)
+        if self.state == "connected" and wifi_only and not self._ser:
+            board = "WiFi only"
+        else:
+            board = {"disconnected": "Not connected", "waiting": "Waiting…"}.get(self.state, port or "Connected")
         self.stat_vars["board"].set(short(board))
         self.stat_vars["wifi"].set(short(self.cur_ssid if self.state in ("connected", "connecting") else ""))
         self.stat_vars["ip"].set(short(self.board_ip))
@@ -349,6 +358,8 @@ class ControlCenter:
         pill(row, "Scan / change", self.scan_wifi, kind="light", height=34, corner_radius=17).pack(
             side="left", fill="x", expand=True, padx=(0, 2))
         pill(row, "Connect WiFi", self.connect_wifi, kind="accent", height=34, corner_radius=17).pack(
+            side="left", fill="x", expand=True, padx=(2, 2))
+        pill(row, "📡 AP Mode", self.start_ap_mode, kind="ghost", height=34, corner_radius=17).pack(
             side="left", fill="x", expand=True, padx=(2, 0))
         switch(c2, "Show password", variable=self.show_pw, command=self._toggle_pw).pack(
             side="bottom", anchor="w", padx=13, pady=(1, 5))
@@ -853,6 +864,12 @@ class ControlCenter:
             self.state = "error"
         elif line.startswith("OLED not found"):
             self.set_status("The OLED was not found - check the wiring (SDA=21, SCL=22).", RED)
+        elif line.startswith("=== AP MODE ==="):
+            self.state = "connected"
+            self.board_ip = "192.168.4.1"
+            self.set_status("AP Mode active — connect your PC to the Mr. Pi WiFi network, then Start Server.", GREEN)
+            self._refresh_stats()
+            self._save_settings()
 
     def _advance(self):
         """Type the SSID / password the user chose as soon as the board asks for it."""
@@ -903,6 +920,43 @@ class ControlCenter:
         elif self.state != "setup":
             self.send_line("wifi")                           # open the setup first; the answers follow automatically
         self.set_status("Connecting to %s ..." % ssid, ORANGE)
+
+    def start_ap_mode(self):
+        """Tell the ESP32 to start its own WiFi network (Access Point mode)."""
+        if self._ser is None:
+            messagebox.showinfo("AP Mode", "Connect to the board's COM port first.")
+            return
+        self.send_line("ap")
+        self.set_status("Starting AP mode — Mr. Pi will create its own WiFi network…", ORANGE)
+
+    # ------------------------------------------------------------------
+    # auto-detect board over WiFi (no USB needed)
+    # ------------------------------------------------------------------
+    def _probe_board(self):
+        """Try to reach the ESP32 at the saved IP without USB serial."""
+        ip = self.board_ip
+        if not ip:
+            return
+        self.log("Probing %s over WiFi…" % ip, "sys")
+
+        def work():
+            try:
+                ds = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                ds.settimeout(2.0)
+                ds.sendto(b"DISC", (ip, 4210))
+                data, addr = ds.recvfrom(256)
+                ds.close()
+                text = data.decode("utf-8", "replace").strip()
+                if text.startswith("PIEYES"):
+                    lines = text.split("\n")
+                    info = lines[3] if len(lines) > 3 else ""
+                    self._ser_q.put(("probe_ok", info))
+                else:
+                    self._ser_q.put(("probe_fail", ip))
+            except (OSError, socket.timeout):
+                self._ser_q.put(("probe_fail", ip))
+
+        threading.Thread(target=work, daemon=True).start()
 
     # ------------------------------------------------------------------
     # server
@@ -1005,6 +1059,19 @@ class ControlCenter:
                 elif kind == "lost":
                     self.log("--- connection to the board lost: %s ---" % payload, "sys")
                     self.disconnect_serial()
+                elif kind == "probe_ok":
+                    info = payload  # e.g. "STA:AWM" or "AP:MrPi-XXXX"
+                    if info.startswith("STA:"):
+                        self.cur_ssid = info[4:]
+                    elif info.startswith("AP:"):
+                        self.cur_ssid = info[3:]
+                    self.state = "connected"
+                    self._wifi_only = True
+                    self.set_status("WiFi connected: %s   -   robot IP %s" % (self.cur_ssid or "?", self.board_ip or "?"), GREEN)
+                    self.log("Board found at %s over WiFi (no USB needed)." % self.board_ip, "sys")
+                    self._refresh_stats()
+                elif kind == "probe_fail":
+                    self.log("Board not reachable at %s — connect via USB or check the network." % payload, "sys")
         except queue.Empty:
             pass
         try:

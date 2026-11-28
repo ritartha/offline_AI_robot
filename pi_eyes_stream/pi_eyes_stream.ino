@@ -34,12 +34,28 @@
 #include <Preferences.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
-#include "boot_logo.h"                 // 128x64 boot picture
+#include "boot_logo.h" 
+#include "boot.h"                // 128x64 boot picture
 #include "icons.h"                     // pythonIcon, serverIcon, brokenLinkIcon (32x32)
+
+// ---------- MPU-6050 (GY-521) ACCELEROMETER + GYROSCOPE ----------
+// Same I2C bus as the OLED: SDA=GPIO21, SCL=GPIO22, 3V3, GND
+#define MPU_ADDR           0x68              // I2C address (AD0 low); 0x69 if AD0 is HIGH
+#define MPU_WHO_AM_I       0x75
+#define MPU_PWR_MGMT_1     0x6B
+#define MPU_ACCEL_XOUT_H   0x3B
+#define SENSOR_PORT        4211              // PC listens on this UDP port for sensor data
+#define SENSOR_INTERVAL_MS 20               // 50 Hz sensor rate
+// -----------------------------------------------------------------
 
 // ---------- NETWORK NAME OF THE ROBOT ----------
 const char* HOSTNAME  = "pi-eyes";          // reachable as pi-eyes.local
 // (WiFi name + password are entered in the Serial Monitor, not here)
+
+// ---------- ACCESS POINT (AP) MODE ----------
+#define AP_PASSWORD  "mrpi1234"             // password for the AP network
+#define AP_CHANNEL   6                      // WiFi channel for the AP
+#define DISCOVER_MAGIC "DISC"               // 4-byte discovery packet (not a valid 1024-byte frame)
 
 // ---------- CUSTOMISE THE SCREENS ----------
 #define BOOT_LOGO_MS      2500             // how long the boot picture stays (0 = skip it)
@@ -76,6 +92,16 @@ bool wifiWasUp = false;                // WiFi state we have already set UDP/mDN
 bool live = false;                     // true while frames are arriving
 bool haveSeenFrame = false;            // has a server ever sent us a frame?
 unsigned long lastFrameMs = 0, lastDrawMs = 0, lastWifiTryMs = 0;
+
+// AP mode
+bool apMode = false;                   // true when running as an access point
+String apSSID = "";                    // generated from MAC at runtime
+
+// MPU-6050 state
+bool mpuOk = false;                    // true if the sensor was found on I2C
+IPAddress pcAddr;                      // IP of the PC that sends us frames
+bool pcKnown = false;                  // true once we have received at least one frame
+unsigned long lastSensorMs = 0;
 
 // ---------------------------------------------------------------
 // drawing helpers
@@ -151,6 +177,13 @@ void showBootLogo() {
   if (BOOT_LOGO_MS <= 0) return;
   display.clearDisplay();
   display.drawBitmap(0, 0, bootLogo, SCREEN_WIDTH, SCREEN_HEIGHT, SSD1306_WHITE);
+  display.display();
+  delay(BOOT_LOGO_MS);
+}
+void showKrishnaLogo() {
+  if (BOOT_LOGO_MS <= 0) return;
+  display.clearDisplay();
+  display.drawBitmap(0, 0, krishna, SCREEN_WIDTH, SCREEN_HEIGHT, SSD1306_WHITE);
   display.display();
   delay(BOOT_LOGO_MS);
 }
@@ -400,17 +433,136 @@ void startNetworkServices() {
   udp.begin(UDP_PORT);
 }
 
+// ---------------------------------------------------------------
+// Access Point (AP) mode
+// ---------------------------------------------------------------
+void buildAPSSID() {
+  uint8_t mac[6];
+  WiFi.macAddress(mac);
+  char buf[20];
+  snprintf(buf, sizeof(buf), "MrPi-%02X%02X", mac[4], mac[5]);
+  apSSID = String(buf);
+}
+
+void drawAPScreen(unsigned long now) {
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+  drawCentered("AP Mode", 0, 2);
+  display.setTextSize(1);
+  display.setCursor(0, 20);
+  display.print("SSID: ");
+  display.println(apSSID);
+  display.print("Pass: ");
+  display.println(AP_PASSWORD);
+  display.println();
+  display.print("IP:   192.168.4.1");
+  display.println();
+  drawWithDots("Waiting for PC", 54, (now / 400) % 4);
+  display.display();
+}
+
+void startAPMode() {
+  buildAPSSID();
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(apSSID.c_str(), AP_PASSWORD, AP_CHANNEL, 0, 1);
+  delay(200);
+  apMode = true;
+  wifiWasUp = false;
+  live = false;
+  haveSeenFrame = false;
+
+  udp.stop();
+  udp.begin(UDP_PORT);
+  MDNS.end();
+  MDNS.begin(HOSTNAME);
+
+  Serial.println();
+  Serial.println("=== AP MODE ===");
+  Serial.println("Network: " + apSSID);
+  Serial.println("Password: " AP_PASSWORD);
+  Serial.println("IP: 192.168.4.1");
+  Serial.println("Connect your PC to this network, then run the Python code.");
+  Serial.println("Type  wifi  to switch back to WiFi mode.");
+  Serial.println();
+
+  drawAPScreen(millis());
+}
+
+// ---------------------------------------------------------------
+// MPU-6050
+// ---------------------------------------------------------------
+bool initMPU() {
+  Wire.beginTransmission(MPU_ADDR);
+  Wire.write(MPU_WHO_AM_I);
+  uint8_t err = Wire.endTransmission(false);
+  if (err != 0) {
+    Serial.printf("MPU I2C error %d (check wiring SDA=21 SCL=22)\n", err);
+    return false;
+  }
+  Wire.requestFrom(MPU_ADDR, 1);
+  if (Wire.available() < 1) {
+    Serial.println("MPU WHO_AM_I: no response");
+    return false;
+  }
+  uint8_t who = Wire.read();
+  Serial.printf("MPU WHO_AM_I = 0x%02X\n", who);
+  // Accept any non-zero response - clones may return various IDs
+  if (who == 0x00 || who == 0xFF) return false;
+
+  Wire.beginTransmission(MPU_ADDR);
+  Wire.write(MPU_PWR_MGMT_1);
+  Wire.write(0);                                   // wake up (clear sleep bit)
+  Wire.endTransmission(true);
+  delay(30);                                       // let the sensor stabilise
+  return true;
+}
+
+void readMPU(int16_t* out) {
+  Wire.beginTransmission(MPU_ADDR);
+  Wire.write(MPU_ACCEL_XOUT_H);
+  Wire.endTransmission(false);
+  Wire.requestFrom(MPU_ADDR, 14);
+  uint8_t buf[14];
+  int i = 0;
+  while (Wire.available() && i < 14) buf[i++] = Wire.read();
+  if (i < 14) { memset(out, 0, 12); return; }     // read failed
+  out[0] = (int16_t)((buf[0]  << 8) | buf[1]);    // accel X
+  out[1] = (int16_t)((buf[2]  << 8) | buf[3]);    // accel Y
+  out[2] = (int16_t)((buf[4]  << 8) | buf[5]);    // accel Z
+  // buf[6..7] = temperature (skipped)
+  out[3] = (int16_t)((buf[8]  << 8) | buf[9]);    // gyro X
+  out[4] = (int16_t)((buf[10] << 8) | buf[11]);   // gyro Y
+  out[5] = (int16_t)((buf[12] << 8) | buf[13]);   // gyro Z
+}
+
+void sendSensorData(int16_t* data) {
+  if (!pcKnown) return;
+  uint8_t pkt[14];
+  pkt[0] = 'M'; pkt[1] = 'P';
+  memcpy(pkt + 2, data, 12);            // 6 × int16_t, little-endian on ESP32
+  udp.beginPacket(pcAddr, SENSOR_PORT);
+  udp.write(pkt, 14);
+  udp.endPacket();
+}
+
 void setup() {
   Serial.begin(115200);
+  delay(200);
+  Serial.println("=== FIRMWARE v2 (MPU-6050 enabled) ===");
   Wire.begin(SDA_PIN, SCL_PIN);
-  Wire.setClock(1000000);                // lower to 400000 if the picture glitches
+  Wire.setClock(400000);                 // 400 kHz fast mode (max for MPU-6050; also fine for the OLED)
 
   if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) {
     Serial.println("OLED not found - check wiring / address");
     while (true) delay(1000);
   }
 
+  mpuOk = initMPU();
+  if (mpuOk) Serial.println("MPU-6050 (GY-521) found on I2C.");
+  else        Serial.println("MPU-6050 not found - sensor data will not be available.");
+
   showBootLogo();
+  /*showKrishnaLogo();*/
   loadCreds();
 
   bool ok = false;
@@ -434,6 +586,7 @@ void setup() {
   } else {                               // saved network not reachable right now
     Serial.println("Could not reach " + wifiSsid + " - I will keep trying.");
     Serial.println("Type  wifi  to choose a different network.");
+    Serial.println("Type  ap   to create an access point instead.");
     wifiWasUp = false;                   // loop() keeps retrying
     lastWifiTryMs = millis();
     showWifiFailed();
@@ -443,12 +596,13 @@ void setup() {
 void loop() {
   unsigned long now = millis();
 
-  // ---- 0) "wifi" typed in the Serial Monitor -> choose a new network ----
+  // ---- 0) serial commands ----
   String cmd;
   if (pollLine(cmd)) {
     cmd.trim();
     cmd.toLowerCase();
     if (cmd == "wifi" || cmd == "setup") {
+      apMode = false;
       runWifiSetup();
       startNetworkServices();
       wifiWasUp = true;
@@ -456,6 +610,56 @@ void loop() {
       showConnected();
       return;
     }
+    if (cmd == "ap") {
+      startAPMode();
+      return;
+    }
+  }
+
+  // ---- AP mode: just serve frames, no WiFi reconnect logic ----
+  if (apMode) {
+    // receive frames
+    bool gotFrame = false;
+    int n;
+    while ((n = udp.parsePacket()) > 0) {
+      if (n == FRAME_BYTES) {
+        pcAddr = udp.remoteIP();
+        pcKnown = true;
+        udp.read(display.getBuffer(), FRAME_BYTES);
+        gotFrame = true;
+      } else if (n == 4) {
+        char disc[5] = {};
+        udp.read(disc, 4);
+        if (memcmp(disc, DISCOVER_MAGIC, 4) == 0) {
+          String reply = "PIEYES\n" + String(HOSTNAME) + "\n" + WiFi.softAPIP().toString() + "\nAP:" + apSSID;
+          udp.beginPacket(udp.remoteIP(), udp.remotePort());
+          udp.print(reply);
+          udp.endPacket();
+        }
+      } else {
+        uint8_t junk[64];
+        while (n > 0) { int r = udp.read(junk, min(n, 64)); if (r <= 0) break; n -= r; }
+      }
+    }
+    if (gotFrame) {
+      live = true; haveSeenFrame = true; lastFrameMs = now;
+      display.display();
+    } else if (live && now - lastFrameMs > FRAME_TIMEOUT_MS) {
+      live = false;
+    }
+    // MPU sensor data
+    if (mpuOk && pcKnown && now - lastSensorMs >= SENSOR_INTERVAL_MS) {
+      lastSensorMs = now;
+      int16_t sensor[6];
+      readMPU(sensor);
+      sendSensorData(sensor);
+    }
+    if (!live && now - lastDrawMs > 100) {
+      lastDrawMs = now;
+      drawAPScreen(now);
+    }
+    delay(1);
+    return;
   }
 
   // ---- 1) WiFi down? show it and reconnect ----
@@ -485,8 +689,20 @@ void loop() {
   int n;
   while ((n = udp.parsePacket()) > 0) {
     if (n == FRAME_BYTES) {
+      pcAddr = udp.remoteIP();
+      pcKnown = true;
       udp.read(display.getBuffer(), FRAME_BYTES);
       gotFrame = true;
+    } else if (n == 4) {
+      // Discovery: respond with device info so the GUI can auto-detect us
+      char disc[5] = {};
+      udp.read(disc, 4);
+      if (memcmp(disc, DISCOVER_MAGIC, 4) == 0) {
+        String reply = "PIEYES\n" + String(HOSTNAME) + "\n" + WiFi.localIP().toString() + "\nSTA:" + wifiSsid;
+        udp.beginPacket(udp.remoteIP(), udp.remotePort());
+        udp.print(reply);
+        udp.endPacket();
+      }
     } else {
       uint8_t junk[64];
       while (n > 0) { int r = udp.read(junk, min(n, 64)); if (r <= 0) break; n -= r; }
@@ -500,6 +716,14 @@ void loop() {
     display.display();
   } else if (live && now - lastFrameMs > FRAME_TIMEOUT_MS) {
     live = false;                        // PC app closed -> offline screen
+  }
+
+  // ---- 2b) read the MPU-6050 and send sensor data to the PC ----
+  if (mpuOk && pcKnown && now - lastSensorMs >= SENSOR_INTERVAL_MS) {
+    lastSensorMs = now;
+    int16_t sensor[6];
+    readMPU(sensor);
+    sendSensorData(sensor);
   }
 
   // ---- 3) not live: animate the "waiting / not reachable" screen ----

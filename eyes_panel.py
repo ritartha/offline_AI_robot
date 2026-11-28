@@ -31,6 +31,18 @@ except ImportError:                                      # still works, just slo
 
 import roboeyes_emotions as R
 
+try:
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+    _HAS_MPL = True
+except ImportError:
+    _HAS_MPL = False
+
+try:
+    from mpu_receiver import MPUReceiver
+except ImportError:
+    MPUReceiver = None
+
 EMOJI = {
     "neutral": "😐", "smile": "😊", "laugh": "😂", "angry": "😠", "tired": "🥱",
     "sad": "😢", "surprised": "😲", "scared": "😨", "confused": "😕", "sleep": "😴",
@@ -99,6 +111,9 @@ def _surface_bytes(surf):
 class OledLink:
     """Streams frames to the ESP32 over UDP. Name lookup runs in a thread so the GUI never freezes."""
 
+    DISCOVER_PORT = 4210
+    DISCOVER_MAGIC = b"DISC"
+
     def __init__(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.addr = None
@@ -112,6 +127,8 @@ class OledLink:
         self.fps = OLED_FPS
         self.searching = False
         self.sent = 0                    # frames actually handed to the network
+        self.discovered_ip = None        # IP found via UDP discovery
+        self.discovered_info = ""        # extra info from discovery response
 
     @property
     def connected(self):
@@ -199,6 +216,56 @@ class OledLink:
         except OSError:
             pass
 
+    def discover(self, callback=None):
+        """Send UDP broadcast to find the ESP32. Runs in a thread.
+        callback(ip, info) is called on the main thread data if found."""
+        self._set_msg("Searching for Mr. Pi on the network…")
+        self.searching = True
+        def work():
+            found_ip = None
+            try:
+                ds = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                ds.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                ds.settimeout(1.5)
+                # Try broadcast and common subnet addresses
+                targets = ["255.255.255.255"]
+                try:
+                    local_ip = socket.gethostbyname(socket.gethostname())
+                    parts = local_ip.split(".")
+                    if len(parts) == 4:
+                        targets.append(parts[0] + "." + parts[1] + "." + parts[2] + ".255")
+                except OSError:
+                    pass
+                for attempt in range(3):
+                    for target in targets:
+                        try:
+                            ds.sendto(self.DISCOVER_MAGIC, (target, self.DISCOVER_PORT))
+                        except OSError:
+                            pass
+                    try:
+                        data, addr = ds.recvfrom(256)
+                    except socket.timeout:
+                        continue
+                    text = data.decode("utf-8", "replace").strip()
+                    if text.startswith("PIEYES"):
+                        lines = text.split("\n")
+                        found_ip = lines[2] if len(lines) > 2 else addr[0]
+                        info = lines[3] if len(lines) > 3 else ""
+                        self.discovered_ip = found_ip
+                        self.discovered_info = info
+                        break
+                ds.close()
+            except OSError:
+                pass
+            self.searching = False
+            if found_ip:
+                self._set_msg("Found Mr. Pi at %s" % found_ip)
+                if callback:
+                    callback(found_ip, self.discovered_info)
+            else:
+                self._set_msg("Mr. Pi not found on the network")
+        threading.Thread(target=work, daemon=True).start()
+
 
 # ----------------------------------------------------------------------
 # the page
@@ -230,6 +297,14 @@ class EyesPanel(ttk.Frame):
         self._visible = False
         self._job = None
         self.last = time.perf_counter()
+
+        # MPU-6050 sensor
+        self._shake_flag = False
+        self._shake_revert = None
+        self._mpu_tick = 0
+        self.mpu = None
+        if MPUReceiver is not None:
+            self.mpu = MPUReceiver(on_shake=self._on_shake_thread)
 
         # ---- tk variables ----
         self.status = tk.StringVar(value="Ready - click an emotion")
@@ -336,6 +411,32 @@ class EyesPanel(ttk.Frame):
         ttk.Label(oled, textvariable=self.oled_msg, wraplength=380, justify="left").grid(
             row=4, column=0, columnspan=3, sticky="w", padx=6, pady=(2, 4))
 
+        # ---- sensor plot (MPU-6050) ----
+        if _HAS_MPL and self.mpu is not None:
+            sensor = ttk.LabelFrame(left, text="Sensor (MPU-6050)")
+            sensor.pack(fill="x", pady=(6, 0))
+            fig = Figure(figsize=(4.2, 1.4), dpi=80, facecolor="#f0f0f0")
+            fig.subplots_adjust(left=0.12, right=0.95, top=0.88, bottom=0.20)
+            self._mpu_ax = fig.add_subplot(111)
+            self._mpu_ax.set_facecolor("#1a1d21")
+            self._mpu_ax.tick_params(colors="#999999", labelsize=7)
+            for sp in self._mpu_ax.spines.values():
+                sp.set_color("#444444")
+            self._mpu_ax.set_ylabel("g", fontsize=8, color="#999999")
+            self._mpu_ax.set_ylim(-3, 3)
+            self._mpu_lines = {
+                "X": self._mpu_ax.plot([], [], color="#ff4444", linewidth=1, label="X")[0],
+                "Y": self._mpu_ax.plot([], [], color="#44ff44", linewidth=1, label="Y")[0],
+                "Z": self._mpu_ax.plot([], [], color="#4488ff", linewidth=1, label="Z")[0],
+            }
+            self._mpu_ax.legend(loc="upper left", fontsize=7, facecolor="#2a2d31",
+                                edgecolor="#444", labelcolor="#cccccc")
+            self._mpu_canvas = FigureCanvasTkAgg(fig, master=sensor)
+            self._mpu_canvas.get_tk_widget().pack(fill="x", padx=4, pady=(2, 2))
+            self._mpu_lbl = ttk.Label(sensor, text="Waiting for sensor data\u2026",
+                                       font=("TkDefaultFont", 8))
+            self._mpu_lbl.pack(fill="x", padx=6, pady=(0, 4))
+
         # ---------------- right column: emotions ----------------
         emo = ttk.Frame(self)
         emo.grid(row=1, column=1, sticky="nsew", **pad)
@@ -372,9 +473,20 @@ class EyesPanel(ttk.Frame):
     def on_show(self):
         self._visible = True
         self.last = time.perf_counter()
-        if not self.oled.active and self.host_var.get().strip():
-            self.oled.connect(self.host_var.get())              # start sending straight away
-            self.oled_btn.set("Disconnect")
+        if self.mpu is not None:
+            self.mpu.start()
+        if not self.oled.active:
+            host = self.host_var.get().strip()
+            if host:
+                self.oled.connect(host)
+                self.oled_btn.set("Disconnect")
+            else:
+                # Try auto-discovery
+                def on_found(ip, info):
+                    self.host_var.set(ip)
+                    self.oled.connect(ip)
+                    self.oled_btn.set("Disconnect")
+                self.oled.discover(callback=on_found)
         if self._job is None:
             self._job = self.after(UI_MS, self._tick)
 
@@ -390,6 +502,8 @@ class EyesPanel(ttk.Frame):
     def shutdown(self):
         self.on_hide()
         self.oled.close()
+        if self.mpu is not None:
+            self.mpu.stop()
 
     def _return(self):
         if self.on_return:
@@ -453,6 +567,32 @@ class EyesPanel(ttk.Frame):
             self.cmd(f"color {hexc}")
 
     # ------------------------------------------------------------------
+    # MPU-6050 shake
+    # ------------------------------------------------------------------
+    def _on_shake_thread(self):
+        """Called from the receiver thread - sets a flag for the main thread."""
+        self._shake_flag = True
+
+    def _update_mpu_plot(self):
+        """Redraw the accelerometer plot with the latest history."""
+        hist = list(self.mpu.history)
+        if not hist:
+            return
+        t0 = hist[0][0]
+        ts = [h[0] - t0 for h in hist]
+        sc = 16384.0
+        xs = [h[1] / sc for h in hist]
+        ys = [h[2] / sc for h in hist]
+        zs = [h[3] / sc for h in hist]
+        self._mpu_lines["X"].set_data(ts, xs)
+        self._mpu_lines["Y"].set_data(ts, ys)
+        self._mpu_lines["Z"].set_data(ts, zs)
+        self._mpu_ax.set_xlim(ts[0], max(ts[-1], ts[0] + 0.1))
+        self._mpu_canvas.draw_idle()
+        ax, ay, az = self.mpu.latest[:3]
+        self._mpu_lbl.configure(text="X: %.2fg   Y: %.2fg   Z: %.2fg" % (ax / sc, ay / sc, az / sc))
+
+    # ------------------------------------------------------------------
     # main loop
     # ------------------------------------------------------------------
     def _show_frame(self, surf):
@@ -502,6 +642,19 @@ class EyesPanel(ttk.Frame):
                 shown = unpack_frame(frame)
 
         self._show_frame(shown)
+
+        # ---- MPU-6050 update ----
+        if self.mpu is not None and self.mpu.active:
+            if self._shake_flag:
+                self._shake_flag = False
+                self.cmd("dizzy")
+                if self._shake_revert:
+                    self.after_cancel(self._shake_revert)
+                self._shake_revert = self.after(4000, lambda: self.cmd("neutral"))
+            self._mpu_tick += 1
+            if hasattr(self, "_mpu_canvas") and self._mpu_tick % 4 == 0:
+                self._update_mpu_plot()
+
         self._job = self.after(UI_MS, self._tick)
 
 
