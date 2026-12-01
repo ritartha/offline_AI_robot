@@ -22,7 +22,7 @@ Everything runs on your own network. After the one-time model download, no inter
                 |
         MPU-6050 sensor data --> UDP (port 4211) --> PC  (shake detection)
 ```
-![Uploading Presentation1.png…]()
+![Circuit](Presentation1.png)
 
 
 The ESP32 does no drawing logic. The PC renders each frame and sends it over WiFi, so new emotions never require re-flashing the ESP32.
