@@ -5,5 +5,6 @@
   "fps": 40,
   "port": "COM11",
   "reset_on_connect": true,
-  "board_ip": "192.168.0.105"
+  "board_ip": "192.168.0.105",
+  "auto_connect": true
 }

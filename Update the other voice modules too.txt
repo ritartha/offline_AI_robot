@@ -6,11 +6,18 @@
 	1. Individual sensor data retrieve and show in GUI as well as display (Toggle)
 	2. Let Pi Access and tell the readings and display (EYES --> DISPLAY VALUES FOR FEW SECONDS --> EYES)
 	3. Each values affecting Pi's emotions (example : Shake--> Dizzy)
+	4. Auto detect COM Port where ESP32 is connected.✅
+	5. During Chat, MPU shaking doesn't work..fix it
+	⭐6. Make 3D model and use it in ThreeJS and rotate it using the MPU
 
-
+** Make a Django server and let Mr. Pi connect to it also, additional feature.
 5. Work on the MPU sensor and home automation
-6. Make a ReadMe, add gitignore file and upload in Repository.
+6. Make a Logo, Update the logo in .ino file and upgrade firmware. Remove most of the Claude comments from code and add my own comments. Then Make a ReadMe, add .gitignore file and upload in Repository.
 7. Make videos, photos, Block diagram and update the codes in Google docs.
 8. After adding MPU sensor, add the project in Portfolio by making a nice video 
 
 --- and in future upgrade and integrate other sensors. 37 sensor at Home
+
+
+===========================================================
+Raspberry Pi integration next.

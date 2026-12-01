@@ -41,6 +41,17 @@ SETTINGS_FILE = os.path.join(HERE, "pi_control_settings.json")
 SERVER_SCRIPT = "chat_eyes_stream.py"
 SERVER_URL = "http://localhost:8000"
 BAUD = 115200
+AUTO_SCAN_MS = 2000          # how often we look for an ESP32 while not connected
+AUTO_RETRY_S = 10            # wait this long before retrying a port that failed to open
+
+# USB vendor IDs of the usual ESP32 dev-board bridges
+ESP_VIDS = {
+    0x10C4: "Silicon Labs CP210x",
+    0x1A86: "WCH CH340/CH9102",
+    0x0403: "FTDI",
+    0x303A: "Espressif native USB",
+}
+ESP_WORDS = ("cp210", "ch340", "ch910", "ftdi", "esp32", "espressif", "usb to uart", "usb-serial", "usb serial")
 
 # lines printed by pi_eyes_stream.ino
 NET_RE = re.compile(r"^\s*(\d+)\)\s(.*)\s{3}\((-?\d+) dBm, (open|secured)\)\s*$")
@@ -59,6 +70,8 @@ class ControlCenter:
         self._ser = None
         self._ser_q = queue.Queue()
         self._lines_seen = 0
+        self._auto_paused = False            # True after the user pressed Disconnect: stop auto-connecting
+        self._auto_failed = {}               # port -> time of last failed auto attempt
         self.state = "disconnected"          # disconnected / waiting / connecting / setup / ask_ssid / ask_pass / connected / error
         self.nets = []                       # [(index, ssid, rssi, security)]
         self.pending_ssid = None             # what to type when the board asks for the SSID
@@ -74,6 +87,7 @@ class ControlCenter:
         self.refresh_ports()
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         self.root.after(50, self._poll)
+        self.root.after(600, self._auto_tick)
 
     # ------------------------------------------------------------------
     # settings
@@ -90,6 +104,7 @@ class ControlCenter:
         data.update(self.eyes_panel.get_settings() if hasattr(self, "eyes_panel") else {})
         data["port"] = self._port_name()
         data["reset_on_connect"] = bool(self.reset_var.get())
+        data["auto_connect"] = bool(self.auto_var.get())
         data["board_ip"] = self.board_ip
         try:
             with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
@@ -127,6 +142,8 @@ class ControlCenter:
         box.pack(fill="x")
         self.port_var = tk.StringVar(value=self.settings.get("port", ""))
         self.reset_var = tk.BooleanVar(value=bool(self.settings.get("reset_on_connect", True)))
+        self.auto_var = tk.BooleanVar(value=bool(self.settings.get("auto_connect", True)))
+        self.auto_var.trace_add("write", lambda *_: self._auto_toggled())
         ttk.Label(box, text="COM port:").grid(row=0, column=0, sticky="w", padx=6, pady=(6, 2))
         self.port_combo = ttk.Combobox(box, textvariable=self.port_var, width=34)
         self.port_combo.grid(row=0, column=1, padx=2, pady=(6, 2))
@@ -136,8 +153,10 @@ class ControlCenter:
         self.connect_btn = ttk.Button(row, text="Connect", width=12, command=self.toggle_serial)
         self.connect_btn.pack(side="left")
         ttk.Button(row, text="Reset board", width=12, command=self.reset_board).pack(side="left", padx=4)
+        ttk.Checkbutton(box, text="Auto-detect and connect the ESP32", variable=self.auto_var).grid(
+            row=2, column=0, columnspan=3, sticky="w", padx=6, pady=(0, 0))
         ttk.Checkbutton(box, text="Reset the board when connecting (recommended)", variable=self.reset_var).grid(
-            row=2, column=0, columnspan=3, sticky="w", padx=6, pady=(0, 6))
+            row=3, column=0, columnspan=3, sticky="w", padx=6, pady=(0, 6))
 
         # --- 2. WiFi ---
         wf = ttk.LabelFrame(left, text="2. WiFi for the robot")
@@ -253,7 +272,7 @@ class ControlCenter:
         self.state = state
         port = self._port_name()
         texts = {
-            "disconnected": ("Not connected to the board. Pick the COM port above.", GREY),
+            "disconnected": ("Not connected to the board. Looking for the ESP32 ... (or pick the COM port above).", GREY),
             "waiting": ("Connected to %s. Waiting for the board ... (try 'Reset board')" % port, ORANGE),
             "connecting": ("The board is connecting to WiFi %s ..." % (self.cur_ssid or ""), ORANGE),
             "setup": ("The board needs a WiFi network - scanning ...", ORANGE),
@@ -283,20 +302,74 @@ class ControlCenter:
         elif not cur and entries:
             self.port_var.set(entries[0])
 
+    @staticmethod
+    def _esp_score(p):
+        """How likely is this serial port an ESP32 board? 0 = not at all."""
+        text = ("%s %s %s" % (p.description or "", p.manufacturer or "", p.product or "")).lower()
+        if "bluetooth" in text or "bth" in (p.hwid or "").lower():
+            return 0
+        score = 0
+        if p.vid in ESP_VIDS:
+            score += 10
+        if any(w in text for w in ESP_WORDS):
+            score += 5
+        return score
+
+    def find_esp32_port(self):
+        """Return the device name of the most likely ESP32 port, or None."""
+        if list_ports is None:
+            return None
+        ports = list(list_ports.comports())
+        scored = sorted(((self._esp_score(p), p.device) for p in ports), reverse=True)
+        if scored and scored[0][0] > 0:
+            return scored[0][1]
+        # unknown adapter: if there is exactly one non-Bluetooth port, it is probably the board
+        others = [p.device for p in ports if "bluetooth" not in (p.description or "").lower()]
+        return others[0] if len(others) == 1 else None
+
+    def _auto_toggled(self):
+        self._auto_paused = False
+        self._auto_failed.clear()
+        self._save_settings()
+
+    def _auto_tick(self):
+        try:
+            if (self.auto_var.get() and not self._auto_paused and self._ser is None and list_ports is not None):
+                self.refresh_ports()
+                port = self.find_esp32_port()
+                last = self._auto_failed.get(port)
+                if port and (last is None or time.time() - last > AUTO_RETRY_S):
+                    for e in self.port_combo["values"]:
+                        if e.split(" - ")[0] == port:
+                            self.port_var.set(e)
+                            break
+                    else:
+                        self.port_var.set(port)
+                    self.log("--- ESP32 detected on %s - connecting automatically ---" % port, "sys")
+                    if not self.connect_serial(auto=True):
+                        self._auto_failed[port] = time.time()
+        finally:
+            self.root.after(AUTO_SCAN_MS, self._auto_tick)
+
     def toggle_serial(self):
         if self._ser is not None:
+            self._auto_paused = True          # user disconnected on purpose: don't reconnect by itself
             self.disconnect_serial()
         else:
+            self._auto_paused = False
+            self._auto_failed.clear()
             self.connect_serial()
 
-    def connect_serial(self):
+    def connect_serial(self, auto=False):
+        """Open the selected port. Returns True on success."""
         if serial is None:
             messagebox.showerror("pyserial missing", "Install it first:\n\n    pip install pyserial")
-            return
+            return False
         port = self._port_name()
         if not port:
-            messagebox.showinfo("COM port", "Choose or type the COM port of the ESP32 (for example COM3).")
-            return
+            if not auto:
+                messagebox.showinfo("COM port", "Choose or type the COM port of the ESP32 (for example COM3).")
+            return False
         try:
             ser = serial.Serial()
             ser.port, ser.baudrate, ser.timeout = port, BAUD, 0.1
@@ -307,9 +380,13 @@ class ControlCenter:
                     pass
             ser.open()
         except (OSError, serial.SerialException) as e:
-            messagebox.showerror("Cannot open %s" % port,
-                                 "%s\n\nIs another program (Arduino Serial Monitor?) using this port?" % e)
-            return
+            if auto:
+                self.log("Could not open %s (%s). Is the Arduino Serial Monitor using it? Retrying in %d s."
+                         % (port, e, AUTO_RETRY_S), "sys")
+            else:
+                messagebox.showerror("Cannot open %s" % port,
+                                     "%s\n\nIs another program (Arduino Serial Monitor?) using this port?" % e)
+            return False
         self._ser = ser
         self._lines_seen = 0
         self.nets.clear()
@@ -323,6 +400,7 @@ class ControlCenter:
             self.root.after(150, self.reset_board)
         self.root.after(5000, self._no_output_hint)
         self._save_settings()
+        return True
 
     def _no_output_hint(self):
         if self._ser is not None and self._lines_seen == 0:
