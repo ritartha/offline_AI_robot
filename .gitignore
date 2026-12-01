@@ -8,7 +8,8 @@ robo.png
 roboeyes_gui.py
 Update the other voice modules too.txt
 
-/mpu_test
-/voices
-/__pycache__
-/misc
+mpu_test/
+voices/
+__pycache__/
+misc/
+.git/
