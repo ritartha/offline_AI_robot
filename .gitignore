@@ -1,0 +1,14 @@
+BitsAndVoltsLogo.png
+image_to_boot_logo.py
+mpu_receiver.py
+pi_control_ctk.py
+pi_control_settings.json
+pi_eyes_stream.zip
+robo.png
+roboeyes_gui.py
+Update the other voice modules too.txt
+
+/mpu_test
+/voices
+/__pycache__
+/misc
