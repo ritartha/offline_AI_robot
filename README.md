@@ -1,5 +1,5 @@
-# Mr. Pi - Offline AI Robot
-<img src="roboeyes.gif" alt="OLED eyes animation" width="64">
+<h1></h1> Mr. Pi - Offline AI Robot <img src="roboeyes.gif" alt="OLED eyes animation" width="64"></h1>
+
 
 Mr. Pi is a small desktop robot with an animated face. An **ESP32** drives a **0.96" OLED** (the eyes) and reads an **MPU-6050** motion sensor, while a **local AI model** running on your PC does the thinking. Chat with him, and his eyes react to his mood. Shake him and he gets dizzy.
 
