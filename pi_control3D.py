@@ -18,9 +18,10 @@ and chat_eyes_stream.py, then run:
     pip install tkwebview2                           (embeds the 3D view in the window; Windows + Edge WebView2)
     python pi_control3D.py
 
-The ESP32 must run pi_eyes_stream.ino (115200 baud) and print one MPU-6050 sample per line, e.g.
+The ESP32 (pi_eyes_stream.ino) sends the MPU-6050 over WiFi as binary UDP packets to port 4211; they are received by
+mpu_receiver.py, shared with the Test Eyes tab. Text lines over USB (115200 baud) also work, e.g.
     ax:0.12 ay:-0.03 az:9.78 gx:0.001 gy:0.002 gz:-0.001
-(see parse_imu_line() below for every accepted format; UDP to port 4211 works too).
+(see parse_imu_line() below for every accepted format).
 The first start of the 3D tab downloads three.js from jsDelivr into ./web_cache (then it works offline).
 """
 import collections
@@ -386,7 +387,7 @@ class ImuProcessor:
             self._fq = _euler_to_q(roll, pitch, 0.0)
             self._last_raw_t = t
             return self._fq
-        kind, scale = GYRO_UNITS[self.gyro_unit]
+        kind, scale = ("deg", 1.0) if s.get("g_deg") else GYRO_UNITS[self.gyro_unit]
         g = s.get("g") or (0.0, 0.0, 0.0)
         g = [v / scale for v in g]
         if kind == "deg":
@@ -1114,7 +1115,6 @@ class ControlCenter:
         self.viewer = ViewerServer(self._ui_q.put)
         self.imu = ImuProcessor(self.viewer.publish_imu)
         self._viewer_started = False
-        self._imu_sock = None
         self._imu_seen = False
         self._demo_on = False
         self._demo_t0 = 0.0
@@ -1618,9 +1618,9 @@ class ControlCenter:
         for var, label in zip(self.inv_vars, ("Invert roll", "Invert pitch", "Invert yaw")):
             switch(c2, label, variable=var).pack(anchor="w", padx=13, pady=2)
         switch(c2, "Demo motion (no hardware)", variable=self.demo_var).pack(anchor="w", padx=13, pady=(2, 4))
-        ctk.CTkLabel(c2, text="Reads MPU lines from the USB connection (Setup tab) or UDP port %d. "
-                              "One sample per line, e.g.  ax:0.1 ay:0 az:9.8 gx:0 gy:0 gz:0  or  "
-                              "roll:10 pitch:5 yaw:90." % IMU_UDP_PORT,
+        ctk.CTkLabel(c2, text="Reads the board's WiFi sensor packets (UDP port %d, shared with the Test Eyes tab) "
+                              "or MPU text lines from the USB connection (Setup tab), e.g.  "
+                              "ax:0.1 ay:0 az:9.8 gx:0 gy:0 gz:0  or  roll:10 pitch:5 yaw:90." % IMU_UDP_PORT,
                      font=font(11), text_color=MUTED, wraplength=230, justify="left", anchor="w").pack(
             fill="x", padx=13, pady=(2, 11))
 
@@ -1739,27 +1739,31 @@ class ControlCenter:
         self.root.after(20, self._demo_tick)
 
     def _start_imu_udp(self):
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            s.bind(("", IMU_UDP_PORT))
-            s.settimeout(0.5)
-        except OSError as e:
-            self.log("MPU over WiFi (UDP %d) is not available: %s. MPU data over USB still works." % (IMU_UDP_PORT, e), "sys")
+        """The board sends binary 'MP' packets to UDP 4211. The Test Eyes tab's MPUReceiver already owns that port
+        (a second socket would steal packets from its sensor graph), so the 3D tab just reads its history."""
+        mpu = getattr(self.eyes_panel, "mpu", None)
+        if mpu is None:
+            self.log("MPU over WiFi is not available (mpu_receiver.py missing). MPU data over USB still works.", "sys")
             return
-        self._imu_sock = s
-        threading.Thread(target=self._imu_udp_loop, args=(s,), daemon=True).start()
+        self._mpu_last_t = 0.0
+        mpu.start()                                         # no-op if the Test Eyes tab already started it
+        self._mpu_poll()
 
-    def _imu_udp_loop(self, s):
-        while self._imu_sock is s:
-            try:
-                data, _ = s.recvfrom(4096)
-            except socket.timeout:
-                continue
-            except OSError:
-                return
-            for ln in data.decode("utf-8", "replace").splitlines():
-                self.imu.feed_line(ln)
+    def _mpu_poll(self):
+        mpu = self.eyes_panel.mpu
+        try:
+            if mpu._running:
+                new = [h for h in list(mpu.history) if h[0] > self._mpu_last_t]
+                if new:
+                    self._mpu_last_t = new[-1][0]
+                    now_wall, now_perf = time.time(), time.perf_counter()
+                    for t, ax, ay, az, gx, gy, gz in new:
+                        # the firmware leaves the MPU-6050 at its default ranges: +-2 g and +-250 deg/s
+                        self.imu.feed_sample({"kind": "raw", "a": (ax, ay, az),
+                                              "g": (gx / 131.0, gy / 131.0, gz / 131.0), "g_deg": True},
+                                             t=now_perf - (now_wall - t), source="raw")
+        finally:
+            self.root.after(20, self._mpu_poll)
 
     # ---------------- Console page ----------------
     def _build_console_page(self, parent):
@@ -2406,12 +2410,6 @@ class ControlCenter:
         self.stop_server()
         self.disconnect_serial()
         self.demo_var.set(False)
-        sock, self._imu_sock = self._imu_sock, None
-        if sock is not None:
-            try:
-                sock.close()
-            except OSError:
-                pass
         self.viewer.stop()
         try:
             self.eyes_panel.shutdown()
