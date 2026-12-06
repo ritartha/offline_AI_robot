@@ -714,6 +714,8 @@ class WebPane:
         if sys.platform != "win32":
             return self._fallback("The embedded viewer needs Windows (Edge WebView2).")
         try:
+            import ctypes
+            ctypes.windll.ole32.OleInitialize(None)   # WebView2 needs this thread in STA mode; .NET would pick MTA
             from tkwebview2.tkwebview2 import WebView2, have_runtime
         except Exception as e:
             return self._fallback("Embedding needs the 'tkwebview2' package  (pip install tkwebview2).\n(%s)" % e)
@@ -722,6 +724,10 @@ class WebPane:
                 return self._fallback("The Microsoft Edge WebView2 runtime is not installed "
                                       "(download 'Evergreen Bootstrapper' from microsoft.com/edge/webview2).")
             self.box.place_forget()
+            # pywebview 6 renamed EdgeChrome.web_view to .webview, which tkwebview2 still expects
+            from webview.platforms.edgechromium import EdgeChrome
+            if not hasattr(EdgeChrome, "web_view"):
+                EdgeChrome.web_view = property(lambda s: s.webview)
             self.view = WebView2(self.holder, 320, 240)
             self.view.pack(fill="both", expand=True)
             self.view.load_url(url)
