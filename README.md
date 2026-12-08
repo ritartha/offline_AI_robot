@@ -63,7 +63,7 @@ The OLED and MPU-6050 share the same I2C bus.
 | `pi_eyes_stream/boot.h`, `boot_logo.h`, `icons.h` | Boot picture and status icons used by the firmware |
 | `chat_eyes_stream.py` | Chat server: Ollama + eyes + voice, streams frames to the ESP32 |
 | `roboeyes_emotions.py` | The eye animations (26+ emotions, drawn with pygame) |
-| `pi_control_ctk2.py` | **Control Center app** (modern UI): setup, chat, test eyes, console |
+| `pi_control3D.py` | **Control Center app** (modern UI): setup, chat, test eyes, console |
 | `eyes_panel_ctk.py` | "Test Eyes" page and shared theme for the Control Center |
 | `pi_control.py`, `eyes_panel.py` | Older plain-Tkinter version of the Control Center |
 | `utility/png_to_oled_h.py` | Converts a PNG into a 128x64 `.h` bitmap (for boot logos) |
