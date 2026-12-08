@@ -46,9 +46,9 @@ except ImportError:
     _HAS_MPL = False
 
 try:
-    from mpu_receiver import MPUReceiver
+    from mpu_receiver import MPUReceiver, ShakeReaction
 except ImportError:
-    MPUReceiver = None
+    MPUReceiver = ShakeReaction = None
 
 # ======================================================================
 # THEME - shared with pi_control_ctk.py (change colours here)
@@ -390,12 +390,12 @@ class EyesPanel(ctk.CTkFrame):
         self.last = time.perf_counter()
 
         # MPU-6050 sensor
-        self._shake_flag = False
-        self._shake_revert = None
         self._mpu_tick = 0
         self.mpu = None
+        self.shake = None
         if MPUReceiver is not None:
-            self.mpu = MPUReceiver(on_shake=self._on_shake_thread)
+            self.shake = ShakeReaction()
+            self.mpu = MPUReceiver(on_shake=self.shake.shake)
 
         # ---- tk variables ----
         self.status = tk.StringVar(value="Ready - click an emotion")
@@ -698,10 +698,6 @@ class EyesPanel(ctk.CTkFrame):
     # ------------------------------------------------------------------
     # MPU-6050 shake
     # ------------------------------------------------------------------
-    def _on_shake_thread(self):
-        """Called from the receiver thread - sets a flag for the main thread."""
-        self._shake_flag = True
-
     def _update_mpu_plot(self):
         """Redraw the accelerometer plot with the latest history."""
         hist = list(self.mpu.history)
@@ -774,12 +770,9 @@ class EyesPanel(ctk.CTkFrame):
 
         # ---- MPU-6050 update ----
         if self.mpu is not None and self.mpu.active:
-            if self._shake_flag:
-                self._shake_flag = False
-                self.cmd("dizzy")
-                if self._shake_revert:
-                    self.after_cancel(self._shake_revert)
-                self._shake_revert = self.after(4000, lambda: self.cmd("neutral"))
+            step = self.shake.update()
+            if step:
+                self.cmd("neutral" if step == "end" else step)
             self._mpu_tick += 1
             if hasattr(self, "_mpu_canvas") and self._mpu_tick % 4 == 0:
                 self._update_mpu_plot()

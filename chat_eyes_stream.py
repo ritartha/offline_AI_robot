@@ -22,9 +22,9 @@ from pydantic import BaseModel
 import roboeyes_emotions as rb          
 
 try:
-    from mpu_receiver import MPUReceiver
+    from mpu_receiver import MPUReceiver, ShakeReaction
 except ImportError:
-    MPUReceiver = None
+    MPUReceiver = ShakeReaction = None
 
 # ======================= SPEECH: imports (added) ==============================
 # Extra packages for reading replies aloud (the web chat works without them):
@@ -645,10 +645,12 @@ def main():
     start_server()
     start_speech()                       # NEW: read replies aloud (see SPEECH section)
 
-    # ---- MPU-6050: shake the robot -> dizzy eyes ----
-    if MPUReceiver is not None:
-        _mpu = MPUReceiver(on_shake=lambda: eye_q.put(('dizzy', 4)))
+    # ---- MPU-6050: shake the robot -> angry wobble while shaking, then dizzy ----
+    shake = ShakeReaction() if MPUReceiver is not None else None
+    if shake:
+        _mpu = MPUReceiver(on_shake=shake.shake)
         _mpu.start()
+    pending = None                       # chat mood that arrived during the shake reaction
 
     revert_at = None
 
@@ -660,11 +662,24 @@ def main():
             if ev.type == pygame.QUIT or (ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE):
                 running = False
 
+        step = shake.update() if shake else None
+        if step in ('wobble', 'dizzy'):
+            rb.run_command(eyes, step, state)
+            revert_at = None
+        elif step == 'end':
+            emotion, hold = pending or ('neutral', None)
+            pending = None
+            rb.run_command(eyes, emotion or 'neutral', state)
+            revert_at = time.time() + hold if hold else None
+
         while True:
             try:
                 emotion, hold = eye_q.get_nowait()
             except queue.Empty:
                 break
+            if shake and shake.active:       # shake reaction has priority over chat moods
+                pending = (emotion or (pending[0] if pending else None), hold)
+                continue
             if emotion:
                 rb.run_command(eyes, emotion, state)
             revert_at = time.time() + hold if hold else None

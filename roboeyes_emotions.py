@@ -493,6 +493,13 @@ def emo_dizzy(e, s):                                  # spinning spirals, wobbli
     tint(e, s, (190, 110, 255))
 
 
+def emo_wobble(e, s):                                 # angry eyes shaken about (used while the robot is shaken)
+    reset_face(e, s)
+    e.set_mood("ANGRY"); no_blink(e); e.set_h_flicker(True, 1)
+    e.script = lambda eye, dt: eye.set_gaze(0.6 * math.sin(eye.t * 31), 0.2 * math.sin(eye.t * 23))
+    tint(e, s, (255, 60, 40))
+
+
 def emo_dead(e, s):                                   # x_x
     reset_face(e, s)
     e.style = "x"; e.set_size(width=34, height=34); no_blink(e)
@@ -635,6 +642,7 @@ EMOTIONS = {
     "flirt":      (emo_flirt,      ["flirty", "kiss"]),
     "starstruck": (emo_starstruck, ["stars", "excited", "amazed"]),
     "dizzy":      (emo_dizzy,      ["hypnotized", "woozy"]),
+    "wobble":     (emo_wobble,     ["shaken", "shake"]),
     "dead":       (emo_dead,       ["ko", "rip", "xx"]),
     "cry":        (emo_cry,        ["crying", "sob", "tears"]),
     "nervous":    (emo_nervous,    ["sweat", "worried", "anxious"]),
