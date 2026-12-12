@@ -63,7 +63,7 @@ The OLED and MPU-6050 share the same I2C bus.
 | `pi_eyes_stream/boot.h`, `boot_logo.h`, `icons.h` | Boot picture and status icons used by the firmware |
 | `chat_eyes_stream.py` | Chat server: Ollama + eyes + voice, streams frames to the ESP32 |
 | `roboeyes_emotions.py` | The eye animations (26+ emotions, drawn with pygame) |
-| `pi_control_ctk2.py` | **Control Center app** (modern UI): setup, chat, test eyes, console |
+| `pi_control3D.py` | **Control Center app** (modern UI): setup, chat, test eyes, console |
 | `eyes_panel_ctk.py` | "Test Eyes" page and shared theme for the Control Center |
 | `pi_control.py`, `eyes_panel.py` | Older plain-Tkinter version of the Control Center |
 | `utility/png_to_oled_h.py` | Converts a PNG into a 128x64 `.h` bitmap (for boot logos) |
@@ -134,7 +134,7 @@ The firmware has no WiFi name or password written in it. You enter them once and
 1. Plug the ESP32 into your PC with USB.
 2. Run the app:
    ```bash
-   python pi_control_ctk2.py
+   python pi_control3D.py
    ```
 3. On the **Setup** tab the ESP32 is detected automatically (or pick its COM port by hand).
 4. Choose your WiFi network from the list, type the password and press **Connect WiFi**.
@@ -255,10 +255,6 @@ If the OLED stays on "Waiting for the server" or sensor data never arrives, allo
 | Replies are slow | Use a smaller model, or lower `MAX_TOKENS` / `NUM_CTX` |
 | Eyes are upside down | Set `FLIP = True` |
 
-## Known issues
-
-- `mpu_receiver.py` (the shake-detection helper) is listed in `.gitignore` and is **not in this repository**. The server runs without it, but shake-to-dizzy will not work until the file is added.
-- The header of `pi_control_ctk2.py` still refers to the file as `pi_control_ctk.py`. Run `pi_control_ctk2.py`.
 
 ## Credits
 
