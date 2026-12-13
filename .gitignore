@@ -15,3 +15,5 @@ __pycache__/
 misc/
 .git/
 KiCad/
+Data/
+mpu_latest.json
