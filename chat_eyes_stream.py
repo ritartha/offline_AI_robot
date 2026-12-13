@@ -26,6 +26,11 @@ try:
 except ImportError:
     MPUReceiver = ShakeReaction = describe_snapshot = read_mpu_file = None
 
+try:
+    import discord_notify
+except ImportError:
+    discord_notify = None
+
 # ======================= SPEECH: imports (added) ==============================
 # Extra packages for reading replies aloud (the web chat works without them):
 #   pip install numpy sounddevice piper-tts
@@ -119,6 +124,34 @@ def sensor_context(text):
     return ('\n\nSENSOR DATA (your own body sensor, measured just now):\n' + info +
             '\nIf the user asks about the sensor, answer with these real numbers in your own playful words. '
             'Never invent numbers. Keep the [mood] tag at the start.')
+
+# ======================= DISCORD: send the sensor data when asked (added) =====
+# "send the data to discord" in the chat -> one embedded message with all MPU values goes to the
+# webhook (see discord_notify.py for setup). Nothing is ever sent unless you ask for it.
+def discord_context(text):
+    """If the message asks to send the sensor data to Discord, do it now and return extra system-prompt
+    text telling the model how it went (so Pi can answer in character). '' for every other message."""
+    if discord_notify is None:
+        if re.search(r'\bdiscord\b', text, re.I):
+            print('[discord] discord_notify.py not found next to chat_eyes_stream.py - nothing sent')
+        return ''
+    if not discord_notify.wants_discord_report(text):
+        why = discord_notify.explain_trigger(text)
+        if why:                                        # message mentioned Discord but did not trigger a send
+            discord_notify.log('message mentions Discord but was NOT treated as a send request: ' + why)
+        return ''
+    discord_notify.log('send request detected: %r' % text)
+    d = sensor_data()
+    if d is None and read_mpu_file is not None:
+        d = read_mpu_file()                            # sensor not live: fall back to the last saved reading
+        discord_notify.log('sensor is not live - using the last saved reading from Data/mpu_latest.json')
+    ok, msg = discord_notify.send_report(d)
+    if ok:
+        return ('\n\nDISCORD: you just sent your sensor report to the Discord channel. Confirm it in one short '
+                'playful sentence. Do not list sensor numbers. Keep the [mood] tag at the start.')
+    return ('\n\nDISCORD: you tried to send the sensor report to Discord but it FAILED: %s. Tell the user in '
+            'one short sentence, in your own words, and do not pretend it worked. Keep the [mood] tag at the '
+            'start.' % msg)
 # ==============================================================================
 
 app = FastAPI()
@@ -137,7 +170,7 @@ def line(obj):
 def stream_reply(text):
     """Yields NDJSON lines: {"mood": ...}, {"t": "chunk"} ..., {"done": true}"""
     eye_q.put(('thinking', None))
-    msgs = [{'role': 'system', 'content': SYSTEM + sensor_context(text)}] + history[-9:] + [{'role': 'user', 'content': text}]
+    msgs = [{'role': 'system', 'content': SYSTEM + sensor_context(text) + discord_context(text)}] + history[-9:] + [{'role': 'user', 'content': text}]
     buf, mood_known, say = '', False, ''
     try:
         stream = ollama.chat(model=LLM, messages=msgs, stream=True, keep_alive=-1,
@@ -686,6 +719,8 @@ def main():
 
     start_server()
     start_speech()                       # NEW: read replies aloud (see SPEECH section)
+    if discord_notify is not None:
+        discord_notify.startup_check()   # prints whether the Discord webhook is ready
 
     # ---- MPU-6050: shake the robot -> angry wobble while shaking, then dizzy ----
     global MPU
