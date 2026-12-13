@@ -22,9 +22,9 @@ from pydantic import BaseModel
 import roboeyes_emotions as rb          
 
 try:
-    from mpu_receiver import MPUReceiver, ShakeReaction
+    from mpu_receiver import MPUReceiver, ShakeReaction, describe_snapshot, read_file as read_mpu_file
 except ImportError:
-    MPUReceiver = ShakeReaction = None
+    MPUReceiver = ShakeReaction = describe_snapshot = read_mpu_file = None
 
 # ======================= SPEECH: imports (added) ==============================
 # Extra packages for reading replies aloud (the web chat works without them):
@@ -79,6 +79,48 @@ SYSTEM = ('You are Mr. Pi, a small friendly robot with a tiny OLED face.You have
           'Example: [smile] Hello there, nice to see you! '
           'The mood must be one of: ' + ', '.join(MOODS) + '.')
 
+# ======================= SENSOR: let the model read the MPU-6050 (added) ======
+# The live values are kept by MPUReceiver (mpu.latest / mpu.snapshot(), and also written to
+# mpu_latest.json 5x per second). When the chat message is about the sensor, the current
+# reading is added to the system prompt for that one turn, so the model can quote real numbers.
+MPU = None                               # set in main() once the receiver is running
+SENSOR_WORDS = re.compile(
+    r'\b(sensor|mpu|imu|accel\w*|gyro\w*|tilt\w*|orientation|rotat\w*|angle|g-?force|'
+    r'motion|moving|movement|shak\w*|still|level|upside|readings?|values?|pitch|roll|yaw|'
+    r'spinning|vibrat\w*|how fast|which way)\b', re.I)
+
+
+def sensor_data():
+    """Freshest live reading, or None. Looks at mpu_latest.json first (written by whichever program receives the
+    UDP packets - the Control Center window or this server) and then at this server's own receiver."""
+    best = None
+    candidates = []
+    if read_mpu_file is not None:
+        candidates.append(read_mpu_file())
+    if MPU is not None:
+        candidates.append(MPU.snapshot())
+    for d in candidates:
+        if d and d.get('live') and (best is None or d['age_s'] < best['age_s']):
+            best = d
+    return best
+
+
+def sensor_context(text):
+    """Extra system-prompt text with the live sensor values, or '' if the question is not about the sensor."""
+    if not SENSOR_WORDS.search(text):
+        return ''
+    d = sensor_data()
+    if d is None:
+        print('sensor: no live data (checked mpu_latest.json and the local receiver)')
+        return ('\n\nSENSOR DATA: your motion sensor is not sending anything right now. If the user asks about it, '
+                'say you cannot feel anything at the moment and suggest checking the robot connection. Do not invent numbers.')
+    info = describe_snapshot(d)
+    print('sensor ->', info)
+    return ('\n\nSENSOR DATA (your own body sensor, measured just now):\n' + info +
+            '\nIf the user asks about the sensor, answer with these real numbers in your own playful words. '
+            'Never invent numbers. Keep the [mood] tag at the start.')
+# ==============================================================================
+
 app = FastAPI()
 history = []
 eye_q = queue.Queue()                    # server thread -> eye loop: (emotion|None, hold_seconds|None)
@@ -95,7 +137,7 @@ def line(obj):
 def stream_reply(text):
     """Yields NDJSON lines: {"mood": ...}, {"t": "chunk"} ..., {"done": true}"""
     eye_q.put(('thinking', None))
-    msgs = [{'role': 'system', 'content': SYSTEM}] + history[-9:] + [{'role': 'user', 'content': text}]
+    msgs = [{'role': 'system', 'content': SYSTEM + sensor_context(text)}] + history[-9:] + [{'role': 'user', 'content': text}]
     buf, mood_known, say = '', False, ''
     try:
         stream = ollama.chat(model=LLM, messages=msgs, stream=True, keep_alive=-1,
@@ -646,10 +688,11 @@ def main():
     start_speech()                       # NEW: read replies aloud (see SPEECH section)
 
     # ---- MPU-6050: shake the robot -> angry wobble while shaking, then dizzy ----
+    global MPU
     shake = ShakeReaction() if MPUReceiver is not None else None
     if shake:
-        _mpu = MPUReceiver(on_shake=shake.shake)
-        _mpu.start()
+        MPU = MPUReceiver(on_shake=shake.shake)      # also writes mpu_latest.json continuously
+        MPU.start()
     pending = None                       # chat mood that arrived during the shake reaction
 
     revert_at = None
