@@ -31,6 +31,11 @@ try:
 except ImportError:
     discord_notify = None
 
+try:
+    import discord_oled              # "sent" animation on the OLED after a successful Discord message
+except ImportError:
+    discord_oled = None
+
 # ======================= SPEECH: imports (added) ==============================
 # Extra packages for reading replies aloud (the web chat works without them):
 #   pip install numpy sounddevice piper-tts
@@ -146,6 +151,8 @@ def discord_context(text):
         d = read_mpu_file()                            # sensor not live: fall back to the last saved reading
         discord_notify.log('sensor is not live - using the last saved reading from Data/mpu_latest.json')
     ok, msg = discord_notify.send_report(d)
+    if ok and discord_oled is not None:
+        discord_oled.sent_animation.trigger()          # logo + "SENT" on the OLED, then back to the eyes
     if ok:
         return ('\n\nDISCORD: you just sent your sensor report to the Discord channel. Confirm it in one short '
                 'playful sentence. Do not list sensor numbers. Keep the [mood] tag at the start.')
@@ -768,6 +775,8 @@ def main():
 
         eyes.update(dt)
         small = eyes.render()
+        if discord_oled is not None:                         # Discord "sent" animation (returns the eyes when idle)
+            small = discord_oled.sent_animation.frame(time.time(), small)
 
         if SHOW_WINDOW:
             pygame.transform.scale(small, screen.get_size(), screen)
