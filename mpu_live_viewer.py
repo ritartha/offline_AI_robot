@@ -5,8 +5,8 @@ mpu_live_viewer.py - live viewer for the MPU-6050 data saved in mpu_latest.json
 Reads the file every 100 ms and shows the values + two scrolling graphs, so you can compare
 them with what Pi says in the chat.  No extra packages needed (only Python's built-in tkinter).
 
-    python mpu_live_viewer.py                      # uses mpu_latest.json next to this script
-    python mpu_live_viewer.py --file C:\\path\\mpu_latest.json
+    python mpu_live_viewer.py                      # uses Data/mpu_latest.json next to this script
+    python mpu_live_viewer.py --file C:\\path\\Data\\mpu_latest.json
 
 Keys:   SPACE = capture a snapshot (timestamped line you can compare with Pi's answer)
         P     = pause / resume the display
@@ -25,7 +25,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_FILE = os.path.join(HERE, "mpu_latest.json")
+DEFAULT_FILE = os.path.join(HERE, "Data", "mpu_latest.json")
 POLL_MS = 100              # how often the file is read
 STALE_AFTER = 2.0          # seconds without a new packet -> shown as "NO DATA"
 PLOT_SECONDS = 30          # width of the graphs in seconds
@@ -277,7 +277,7 @@ class App:
 
 def main():
     ap = argparse.ArgumentParser(description="Live viewer for mpu_latest.json")
-    ap.add_argument("--file", default=DEFAULT_FILE, help="path of mpu_latest.json (default: next to this script)")
+    ap.add_argument("--file", default=DEFAULT_FILE, help="path of mpu_latest.json (default: Data/ next to this script)")
     args = ap.parse_args()
     root = tk.Tk()
     App(root, os.path.abspath(args.file))

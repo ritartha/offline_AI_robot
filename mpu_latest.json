@@ -1,1 +1,0 @@
-{"time": 1797148843.887, "live": true, "age_s": 0.0, "status": "moving", "accel_g": {"x": 0.096, "y": -0.003, "z": 1.388, "total": 1.391}, "gyro_dps": {"x": -0.2, "y": 2.3, "z": -0.4}, "tilt_deg": {"roll": -0.1, "pitch": -3.9}, "shakes_detected": 0, "raw": [1568, -52, 22736, -29, 307, -48]}

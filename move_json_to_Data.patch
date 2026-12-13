@@ -1,0 +1,62 @@
+diff --git a/mpu_latest.json b/Data/mpu_latest.json
+similarity index 100%
+rename from mpu_latest.json
+rename to Data/mpu_latest.json
+diff --git a/pi_eyes_stream/roboeyes_gui_settings.json b/Data/roboeyes_gui_settings.json
+similarity index 100%
+rename from pi_eyes_stream/roboeyes_gui_settings.json
+rename to Data/roboeyes_gui_settings.json
+diff --git a/mpu_live_viewer.py b/mpu_live_viewer.py
+index 95c9556..8fa74c7 100644
+--- a/mpu_live_viewer.py
++++ b/mpu_live_viewer.py
+@@ -5,8 +5,8 @@ mpu_live_viewer.py - live viewer for the MPU-6050 data saved in mpu_latest.json
+ Reads the file every 100 ms and shows the values + two scrolling graphs, so you can compare
+ them with what Pi says in the chat.  No extra packages needed (only Python's built-in tkinter).
+ 
+-    python mpu_live_viewer.py                      # uses mpu_latest.json next to this script
+-    python mpu_live_viewer.py --file C:\\path\\mpu_latest.json
++    python mpu_live_viewer.py                      # uses Data/mpu_latest.json next to this script
++    python mpu_live_viewer.py --file C:\\path\\Data\\mpu_latest.json
+ 
+ Keys:   SPACE = capture a snapshot (timestamped line you can compare with Pi's answer)
+         P     = pause / resume the display
+@@ -25,7 +25,7 @@ import tkinter as tk
+ from tkinter import filedialog, messagebox, ttk
+ 
+ HERE = os.path.dirname(os.path.abspath(__file__))
+-DEFAULT_FILE = os.path.join(HERE, "mpu_latest.json")
++DEFAULT_FILE = os.path.join(HERE, "Data", "mpu_latest.json")
+ POLL_MS = 100              # how often the file is read
+ STALE_AFTER = 2.0          # seconds without a new packet -> shown as "NO DATA"
+ PLOT_SECONDS = 30          # width of the graphs in seconds
+@@ -277,7 +277,7 @@ class App:
+ 
+ def main():
+     ap = argparse.ArgumentParser(description="Live viewer for mpu_latest.json")
+-    ap.add_argument("--file", default=DEFAULT_FILE, help="path of mpu_latest.json (default: next to this script)")
++    ap.add_argument("--file", default=DEFAULT_FILE, help="path of mpu_latest.json (default: Data/ next to this script)")
+     args = ap.parse_args()
+     root = tk.Tk()
+     App(root, os.path.abspath(args.file))
+diff --git a/mpu_receiver.py b/mpu_receiver.py
+index 271b07b..e270c15 100644
+--- a/mpu_receiver.py
++++ b/mpu_receiver.py
+@@ -34,7 +34,7 @@ HEADER = b"MP"
+ PACKET_SIZE = 14                  # 2 header + 6 × int16
+ HISTORY_SIZE = 200                # samples kept for plotting (~4 s at 50 Hz)
+ 
+-DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mpu_latest.json")
++DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Data", "mpu_latest.json")
+ FILE_INTERVAL = 0.2               # seconds between writes of DATA_FILE (5 times per second)
+ GYRO_SCALE = 131.0                # LSB per deg/s at the default ±250 deg/s range
+ STALE_AFTER = 2.0                 # seconds without a packet before the data counts as "not live"
+@@ -205,6 +205,7 @@ class MPUReceiver:
+             return
+         tmp = self.data_file + ".tmp"
+         try:
++            os.makedirs(os.path.dirname(self.data_file), exist_ok=True)
+             with open(tmp, "w", encoding="utf-8") as f:
+                 json.dump(self.snapshot(), f)
+             os.replace(tmp, self.data_file)

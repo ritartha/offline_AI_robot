@@ -34,7 +34,7 @@ HEADER = b"MP"
 PACKET_SIZE = 14                  # 2 header + 6 × int16
 HISTORY_SIZE = 200                # samples kept for plotting (~4 s at 50 Hz)
 
-DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mpu_latest.json")
+DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Data", "mpu_latest.json")
 FILE_INTERVAL = 0.2               # seconds between writes of DATA_FILE (5 times per second)
 GYRO_SCALE = 131.0                # LSB per deg/s at the default ±250 deg/s range
 STALE_AFTER = 2.0                 # seconds without a packet before the data counts as "not live"
@@ -205,6 +205,7 @@ class MPUReceiver:
             return
         tmp = self.data_file + ".tmp"
         try:
+            os.makedirs(os.path.dirname(self.data_file), exist_ok=True)
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self.snapshot(), f)
             os.replace(tmp, self.data_file)
