@@ -36,6 +36,11 @@ try:
 except ImportError:
     discord_oled = None
 
+try:
+    import mpu_oled                  # show the live MPU values on the OLED when asked in the chat
+except ImportError:
+    mpu_oled = None
+
 # ======================= SPEECH: imports (added) ==============================
 # Extra packages for reading replies aloud (the web chat works without them):
 #   pip install numpy sounddevice piper-tts
@@ -117,6 +122,9 @@ def sensor_data():
 
 def sensor_context(text):
     """Extra system-prompt text with the live sensor values, or '' if the question is not about the sensor."""
+    if (mpu_oled is not None and mpu_oled.wants_mpu_screen(text)              # asked about the sensor ->
+            and not (discord_notify is not None and discord_notify.wants_discord_report(text))):  # (not a Discord send)
+        mpu_oled.mpu_screen.trigger()                                          # show the values on the OLED
     if not SENSOR_WORDS.search(text):
         return ''
     d = sensor_data()
@@ -152,6 +160,8 @@ def discord_context(text):
         discord_notify.log('sensor is not live - using the last saved reading from Data/mpu_latest.json')
     ok, msg = discord_notify.send_report(d)
     if ok and discord_oled is not None:
+        if mpu_oled is not None:
+            mpu_oled.mpu_screen.cancel()               # the "sent" animation takes over the OLED
         discord_oled.sent_animation.trigger()          # logo + "SENT" on the OLED, then back to the eyes
     if ok:
         return ('\n\nDISCORD: you just sent your sensor report to the Discord channel. Confirm it in one short '
@@ -775,6 +785,8 @@ def main():
 
         eyes.update(dt)
         small = eyes.render()
+        if mpu_oled is not None:                             # MPU values page (returns the eyes when idle)
+            small = mpu_oled.mpu_screen.frame(time.time(), small, sensor_data)
         if discord_oled is not None:                         # Discord "sent" animation (returns the eyes when idle)
             small = discord_oled.sent_animation.frame(time.time(), small)
 

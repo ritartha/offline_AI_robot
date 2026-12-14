@@ -89,7 +89,8 @@ IP_RE = re.compile(r"IP(?: address)?:\s*(\d+\.\d+\.\d+\.\d+)")
 DOCK_COLORS = {GREY: "#9a9d97", ORANGE: "#ffb14a", GREEN: "#6be37f", RED: "#ff7b6e", BLUE: "#7ab8ff"} \
     if UI_IMPORT_ERROR is None else {}
 
-ROBO_IMAGE = os.path.join(HERE, "BitsAndVoltsLogo.png")        # the Bits & Volts logo
+ROBO_IMAGE = os.path.join(HERE, "BitsAndVoltsLogo.png")   # the Bits & Volts logo
+ROBO_DP = os.path.join(HERE, "RoboDP.png")        # Mr. Pi DP
 
 CREATOR = {"name": "Ritartha Chaki",
            "github": "https://github.com/ritartha",
@@ -1215,6 +1216,20 @@ class ControlCenter:
                 return None
         return self._robo[size]
 
+    def _robo_image_dp(self, size):
+        """The Mr. Pi display image as a CTkImage, or None if the file / Pillow is missing."""
+        if Image is None or not os.path.isfile(ROBO_DP):
+            return None
+        if size not in self._robo:
+            try:
+                img = Image.open(ROBO_DP).convert("RGBA")
+                w, h = img.size                      # keep the logo's aspect ratio; `size` is its height
+                self._robo[size] = ctk.CTkImage(light_image=img, dark_image=img,
+                                                size=(max(1, round(size * w / h)), size))
+            except Exception:
+                return None
+        return self._robo[size]
+
     # ---------------- header ----------------
     def _build_header(self, screen):
         head = ctk.CTkFrame(screen, fg_color="transparent")
@@ -1404,7 +1419,7 @@ class ControlCenter:
 
         head = ctk.CTkFrame(card, fg_color="transparent")
         head.grid(row=0, column=0, sticky="ew", padx=13, pady=(10, 2))
-        ava_img = self._robo_image(38)
+        ava_img = self._robo_image_dp(38)
         if ava_img is not None:
             ctk.CTkLabel(head, text="", image=ava_img, fg_color="transparent").pack(side="left")
         else:
