@@ -373,7 +373,7 @@ The webhook URL is a secret: anyone who has it can post to your channel. `discor
 
 **What you get:** one embedded message with the status, the number of shakes, the data age, acceleration, gyroscope, tilt and the raw sensor values. The colour shows the state: green for still, orange for moving, red for being shaken, grey if the sensor was not live (then the last known values are sent). Mr. Pi confirms in his own words, and the OLED plays a "SENT" animation. If sending fails, he tells you why and the OLED shows nothing.
 
-![SENT animation](discord_sent_preview.png)
+<img src="https://raw.githubusercontent.com/ritartha/offline_AI_robot/refs/heads/main/Gif%20and%20images/eyes_sky_blue.gif"></img>
 
 Test without the chat: `python discord_notify.py` sends whatever is in `Data/mpu_latest.json`. Preview the animation: `python discord_oled.py`.
 
