@@ -95,7 +95,7 @@ The OLED and the MPU-6050 share the same I2C bus.
 | SDA | GPIO 21 |
 | SCL | GPIO 22 |
 
-## PCB design ![Static Badge](https://img.shields.io/badge/Work%20In%20Progress)
+## PCB design ![Status](https://img.shields.io/badge/Status-Work%20In%20Progress-orange)
 
 
 <!-- Put the images below into docs/pcb/ using these exact file names (or edit the paths in this section):
