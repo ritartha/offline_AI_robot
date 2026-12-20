@@ -132,22 +132,23 @@ The firmware uses only these four connections. The MPU-6050's `INT` pin is not u
 
 **Protype using Perfboard**
 ![Perfboard Prototype](hardware/_DSC4803.jpg)
-
-| Top copper | Bottom copper |
-|---|---|
-| ![Top copper layer](docs/pcb/layer-top-copper.png) | ![Bottom copper layer](docs/pcb/layer-bottom-copper.png) |
+#### PCB Design(*still under development*):
+The final PCB design will have more features. MAX98357 module along for Speaker along with a mic will be integrated. The following PCB layout is the current status, it will be updated soon. 
+| Top copper |
+|---|
+| ![Top copper layer](hardware/FC.jpg) |
 
 | Silkscreen |
 |---|
-| ![Silkscreen layer](docs/pcb/layer-silkscreen.png) |
+| ![Silkscreen layer](hardware/silk.jpg) |
 
 ### 3D model
 
-| Top | Bottom |
+| View 1 | View 2 |
 |---|---|
-| ![3D model, top side](docs/pcb/3d-top.png) | ![3D model, bottom side](docs/pcb/3d-bottom.png) |
+| ![3D model, top side](hardware/ESP32f.png) | ![3D model, bottom side](hardware/ESP32b.png) |
 
-## Software requirements
+## Software requirements 
 
 - **PC:** Python 3.10 or newer (developed on 3.13). Only the embedded 3D view needs Windows (Edge WebView2); everything else is plain Python.
 - **[Ollama](https://ollama.com)** with the `llama3.2:3b` model
