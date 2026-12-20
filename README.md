@@ -124,7 +124,13 @@ The firmware uses only these four connections. The MPU-6050's `INT` pin is not u
 
 ![Schematic](docs/pcb/schematic.png)
 
-### PCB layers
+### Perfboard Design and PCB layers:
+**Perfboard Designs**
+| Front Side | Backside | Connections |
+|---|---|---|
+| ![Frontside](hardware/frontside.png) | ![Backside](hardware/backside_soldered.png) | ![Connections](hardware/connections.png) |
+
+
 
 | Top copper | Bottom copper |
 |---|---|
