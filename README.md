@@ -3,7 +3,17 @@
 <p align="center">A desktop robot with an animated OLED face, a local AI brain and a motion sensor.<br>No cloud, no subscription: after the one-time model download everything runs on your own network.</p>
 
 Mr. Pi is a small desktop robot. An **ESP32** drives a **0.96" OLED** (the eyes) and reads an **MPU-6050** motion sensor, while a **local AI model** running on your PC does the thinking. Chat with him and his eyes react to his mood. Shake him and he gets dizzy. Ask him what his sensor feels and he tells you the real numbers.
-
+<p align="center"><b>SKILLS USED</b></p>
+<p align="center">
+  <img src="https://img.shields.io/badge/PYTHON-3776AB?style=flat&logo=python&logoColor=white" alt="PYTHON">
+  <img src="https://img.shields.io/badge/ESP32-E7352C?style=flat&logo=espressif&logoColor=white" alt="ESP32">
+  <img src="https://img.shields.io/badge/OLLAMA%20AGENT-000000?style=flat&logo=ollama&logoColor=white" alt="OLLAMA AGENT">
+  <img src="https://img.shields.io/badge/DISCORD-5865F2?style=flat&logo=discord&logoColor=white" alt="DISCORD">
+  <img src="https://img.shields.io/badge/PCB%20DESIGN-2E7D32?style=flat" alt="PCB DESIGN">
+  <img src="https://img.shields.io/badge/KICAD-314CB0?style=flat&logo=kicad&logoColor=white" alt="KICAD">
+  <img src="https://img.shields.io/badge/3D%20BLENDER-E87D0D?style=flat&logo=blender&logoColor=white" alt="3D BLENDER">
+  <img src="https://img.shields.io/badge/THREE.JS-000000?style=flat&logo=threedotjs&logoColor=white" alt="THREE.JS">
+</p>
 <img src="roboeyes.gif" alt="OLED eyes animation" width="96">
 
 ## Contents
