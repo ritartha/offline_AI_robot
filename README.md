@@ -551,4 +551,19 @@ If the OLED stays on "Waiting for the server" or sensor data never arrives, allo
 
 ## Credits
 
-Made by Ritartha.
+![Name](https://img.shields.io/badge/Name-Ritartha_Chaki-blue?style=for-the-badge)
+[![GitHub](https://img.shields.io/badge/GitHub-ritartha-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ritartha)
+[![Email](https://img.shields.io/badge/Email-ritartha@gmail.com-D14836?style=for-the-badge&logo=gmail&logoColor=white)](mailto:ritartha@gmail.com)
+
+![Stars](https://img.shields.io/github/stars/ritartha/REPO?style=for-the-badge)
+![Forks](https://img.shields.io/github/forks/ritartha/REPO?style=for-the-badge)
+![Watchers](https://img.shields.io/github/watchers/ritartha/REPO?style=for-the-badge)
+![Issues](https://img.shields.io/github/issues/ritartha/REPO?style=for-the-badge)
+![Last Commit](https://img.shields.io/github/last-commit/ritartha/REPO?style=for-the-badge)
+![Repo Size](https://img.shields.io/github/repo-size/ritartha/REPO?style=for-the-badge)
+![Top Language](https://img.shields.io/github/languages/top/ritartha/REPO?style=for-the-badge)
+![License](https://img.shields.io/github/license/ritartha/REPO?style=for-the-badge)
+![Commit Activity](https://img.shields.io/github/commit-activity/m/ritartha/REPO?style=for-the-badge)
+![Contributors](https://img.shields.io/github/contributors/ritartha/REPO?style=for-the-badge)
+![Downloads](https://img.shields.io/github/downloads/ritartha/REPO/total?style=for-the-badge)
+![Release](https://img.shields.io/github/v/release/ritartha/REPO?style=for-the-badge)
