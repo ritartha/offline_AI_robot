@@ -131,7 +131,7 @@ The firmware uses only these four connections. The MPU-6050's `INT` pin is not u
 | ![Frontside](hardware/frontside.png) | ![Backside](hardware/backside_soldered.png) | ![Connections](hardware/connections.png) |
 
 **Protype using Perfboard**
-![Schematic](hardware/schematic.png)
+![Perfboard Prototype](hardware/_DSC4803.jpg)
 
 | Top copper | Bottom copper |
 |---|---|
