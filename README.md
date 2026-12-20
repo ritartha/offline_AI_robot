@@ -342,7 +342,7 @@ The default AP password is `mrpi1234`. Change `AP_PASSWORD` in the `.ino` file i
 
 ### 3D Model tab
 
-![3D Model tab](Gif and images/Recording 2026-12-20 164759.png)
+![3D Model tab](Gif%20and%20images/Recording%202026-12-20%20164759.png)
 
 - **Load 3D model** accepts `.fbx`, `.dae` and `.obj` files. Textures and `.mtl` files next to the model are picked up automatically.
 - The panel shows the live update rate and **Roll / Pitch / Yaw**.
