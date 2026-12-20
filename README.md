@@ -9,7 +9,7 @@ Mr. Pi is a small desktop robot. An **ESP32** drives a **0.96" OLED** (the eyes)
   <img src="https://img.shields.io/badge/ESP32-E7352C?style=flat&logo=espressif&logoColor=white" alt="ESP32">
   <img src="https://img.shields.io/badge/OLLAMA%20AGENT-000000?style=flat&logo=ollama&logoColor=white" alt="OLLAMA AGENT">
   <img src="https://img.shields.io/badge/DISCORD-5865F2?style=flat&logo=discord&logoColor=white" alt="DISCORD webhooks">
-  <img src="roboeyes.gif" alt="OLED eyes animation" width="36">
+  <img border-radius: 2px; src="roboeyes.gif" alt="OLED eyes animation" width="36">
   <img src="https://img.shields.io/badge/PCB%20DESIGN-2E7D32?style=flat" alt="PCB DESIGN">
   <img src="https://img.shields.io/badge/KICAD-314CB0?style=flat&logo=kicad&logoColor=white" alt="KICAD">
   <img src="https://img.shields.io/badge/3D%20BLENDER-E87D0D?style=flat&logo=blender&logoColor=white" alt="3D BLENDER">
