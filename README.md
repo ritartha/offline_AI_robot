@@ -395,6 +395,8 @@ The webhook URL is a secret: anyone who has it can post to your channel. `discor
 <p align="center">
 <img src="https://raw.githubusercontent.com/ritartha/offline_AI_robot/refs/heads/main/Gif%20and%20images/eyes_sky_blue.gif" width="256"></img>
 <p>
+* Screenshot of Discord message from Mr. Pi:
+[![Screenshot of Discord message from Mr. Pi](https://i.gyazo.com/f989d9b03e43606c3948c096165b6b25.png)](https://gyazo.com/f989d9b03e43606c3948c096165b6b25)  
 Test without the chat: `python discord_notify.py` sends whatever is in `Data/mpu_latest.json`. Preview the animation: `python discord_oled.py`.
 
 ## Live sensor viewer
